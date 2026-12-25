@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-func main() {
+func newRouter() *http.ServeMux {
 	//Vi skapar en ny variabel som heter resources (med :=) och fyller den med en lista ([]Resource) av två påhittade Resource-objekt inom {...}, 
 	//så att vi har tillfällig testdata i minnet innan vi kopplar in MongoDB.
 	resources := []Resource{
@@ -143,7 +143,11 @@ func main() {
 	})
 	
 	
-	
+	return mux
+}
+
+func main() {
+	mux := newRouter()
 	
 	//printar i loggen
 
