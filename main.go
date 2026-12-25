@@ -58,6 +58,92 @@ func main() {
 		json.NewEncoder(w).Encode(newRes)
 	})
 	
+	/*
+	
+	Vi säger till vår växel mux (med HandleFunc) att
+	
+	1)När någon besöker /resources/{id} plockar vi ut ID:t ur adressen och letar igenom listan resources.
+    
+	2) Hittar vi rätt sak skickar vi tillbaka bara den som JSON och slutar leta (return).
+
+    3)Hittar vi den inte alls svarar vi 404 (resurs hittades inte).
+	
+	*/
+		mux.HandleFunc("GET /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		for _, res := range resources {
+			if res.ID == id {
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(res)
+				return
+			}
+		}
+		http.Error(w, "resurs hittades inte", http.StatusNotFound)
+	})
+	
+	
+	/*
+	När någon skickar en ändring (PUT) till /resources/{id} plockar vi ut ID:t och packar upp den nya JSON-datan i updated (=3e delen/kod-snutten).
+	
+	a)Är JSON:en trasig eller name tomt svarar vi 400 och avbryter.
+	
+	b)Annars letar vi upp rätt sak i listan resources, byter ut den gamla mot den nya och skickar tillbaka resultatet (eller 404 om ID:t inte finns).
+	
+	*/
+	
+		mux.HandleFunc("PUT /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		var updated Resource
+		//det som sker när man har en error
+		if err := json.NewDecoder(r.Body).Decode(&updated); err != nil {
+			http.Error(w, "ogiltig JSON", http.StatusBadRequest)
+			return
+		}
+		//det som sker när man lämnar name tomt, då svarar den 400 o avrbyter
+		if updated.Name == "" {
+			http.Error(w, "name krävs", http.StatusBadRequest)
+			return
+		}
+
+		for i, res := range resources {
+			//det som sker när allt allt är korrekt: då uppdateras resursen så som den ska. Den hittar rätt resurs i listan, byter ut den gamla på plats i, skickar tillbaka den nya och avbryter
+			if res.ID == id {
+				updated.ID = id
+				resources[i] = updated
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(updated)
+				return
+			}
+		}
+		http.Error(w, "resurs hittades inte", http.StatusNotFound)
+	})
+	
+	
+	/*
+	om det vi trycker in, finns under resources inom range i, då raderas den från listan
+
+	annars, så får vi att "resurs hittades inte"
+	
+	
+	notera:
+	resources = append(resources[:i], resources[i+1:]...) ===> den betyder bara "klistra ihop allt före plats i med allt efter plats i", så försvinner sak i. 
+		Sen svarar den 204 ("borttagen, inget mer att skicka tillbaka").
+	
+	*/
+		mux.HandleFunc("DELETE /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		for i, res := range resources {
+			if res.ID == id {
+				resources = append(resources[:i], resources[i+1:]...)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		http.Error(w, "resurs hittades inte", http.StatusNotFound)
+	})
+	
+	
+	
 	
 	//printar i loggen
 
