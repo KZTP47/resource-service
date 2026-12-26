@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hämta kod
+        uses: actions/checkout@v4
+
+      - name: Installera Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Kompilera
+        run: go build ./...
+
+      - name: Kör enhets- och säkerhetstester
+        run: go test -v ./...
+
+      - name: Statisk kodanalys (go vet)
+        run: go vet ./...
+
+      - name: Sårbarhetsskanning (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
