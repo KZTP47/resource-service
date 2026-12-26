@@ -68,8 +68,8 @@ func checkAccess(w http.ResponseWriter, r *http.Request, verify TokenVerifier, r
 		return false
 	}
 	return true
-	
-	
+}
+
 /*
 CORS-skydd: talar om för webbläsaren att bara vår egen frontend (som standard http://localhost:5173)
 får anropa detta API. Svarar även direkt 204 på webbbläsarens förhandskoll (OPTIONS).
@@ -89,5 +89,4 @@ func withCORS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
-}
 }
