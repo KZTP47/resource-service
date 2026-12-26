@@ -158,5 +158,5 @@ func main() {
 	//printar i loggen
 
 	log.Println("resource-service lyssnar på :8081") //skriver i terminalen att servern är igång
-	log.Fatal(http.ListenAndServe(":8081", mux))     //startar server på port 8081, med min router mux (och om något krashar så loggar log.Fatal feket o stoppar programmet)
+	log.Fatal(http.ListenAndServe(":8081", withCORS(mux)))     //startar server på port 8081, med min router mux (och om något krashar så loggar log.Fatal feket o stoppar programmet)
 }

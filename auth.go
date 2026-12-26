@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"strings"
+	"os"
 )
 
 /*
@@ -28,6 +29,10 @@ func devTokenVerifier(token string) (AuthUser, bool) {
 		return AuthUser{ID: "test-admin-1", Role: "admin"}, true
 	case "dev-member":
 		return AuthUser{ID: "test-member-1", Role: "member"}, true
+	case "dev-member-1":
+		return AuthUser{ID: "test-member-1", Role: "member"}, true
+	case "dev-member-2":
+		return AuthUser{ID: "test-member-2", Role: "member"}, true
 	default:
 		return AuthUser{}, false
 	}
@@ -63,4 +68,26 @@ func checkAccess(w http.ResponseWriter, r *http.Request, verify TokenVerifier, r
 		return false
 	}
 	return true
+	
+	
+/*
+CORS-skydd: talar om för webbläsaren att bara vår egen frontend (som standard http://localhost:5173)
+får anropa detta API. Svarar även direkt 204 på webbbläsarens förhandskoll (OPTIONS).
+*/
+func withCORS(next http.Handler) http.Handler {
+	origin := os.Getenv("CORS_ORIGIN")
+	if origin == "" {
+		origin = "http://localhost:5173"
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 }
