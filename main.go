@@ -1,4 +1,4 @@
-package main //vi säger till ruby att detta är ett program som vi kan köra (dvs inte bara ett bibliotek)
+package main //vi säger till Go att detta är ett program som vi kan köra (dvs inte bara ett bibliotek)
 
 import (
 	"encoding/json"
@@ -7,7 +7,8 @@ import (
 	"net/http"
 )
 
-func newRouter() *http.ServeMux {
+//ersätter: func newRouter() *http.ServeMux {
+func newRouter(verify TokenVerifier) *http.ServeMux {
 	//Vi skapar en ny variabel som heter resources (med :=) och fyller den med en lista ([]Resource) av två påhittade Resource-objekt inom {...}, 
 	//så att vi har tillfällig testdata i minnet innan vi kopplar in MongoDB.
 	resources := []Resource{
@@ -25,6 +26,7 @@ func newRouter() *http.ServeMux {
 	//Vi säger till vår växel mux (med HandleFunc) att varje gång någon besöker /resources (med GET) ska den köra koden här inne, 
 	//som sätter en "JSON"-etikett på svaret w och skickar tillbaka vår lista resources i JSON-format
 	mux.HandleFunc("GET /resources", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAccess(w, r, verify, "") { return }
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resources)
 	})
@@ -39,6 +41,7 @@ func newRouter() *http.ServeMux {
 		och till sist sätta en JSON-etikett på svaret w och skicka tillbaka den nya resursen i JSON-format med statuskoden 201 (skapad).
 	*/
 	mux.HandleFunc("POST /resources", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAccess(w, r, verify, "admin") { return }
 		var newRes Resource
 		if err := json.NewDecoder(r.Body).Decode(&newRes); err != nil {
 			http.Error(w, "ogiltig JSON", http.StatusBadRequest)
@@ -70,6 +73,7 @@ func newRouter() *http.ServeMux {
 	
 	*/
 		mux.HandleFunc("GET /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAccess(w, r, verify, "") { return }
 		id := r.PathValue("id")
 		for _, res := range resources {
 			if res.ID == id {
@@ -90,8 +94,8 @@ func newRouter() *http.ServeMux {
 	b)Annars letar vi upp rätt sak i listan resources, byter ut den gamla mot den nya och skickar tillbaka resultatet (eller 404 om ID:t inte finns).
 	
 	*/
-	
 		mux.HandleFunc("PUT /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAccess(w, r, verify, "admin") { return }
 		id := r.PathValue("id")
 		var updated Resource
 		//det som sker när man har en error
@@ -131,6 +135,7 @@ func newRouter() *http.ServeMux {
 	
 	*/
 		mux.HandleFunc("DELETE /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !checkAccess(w, r, verify, "admin") { return }
 		id := r.PathValue("id")
 		for i, res := range resources {
 			if res.ID == id {
@@ -147,7 +152,8 @@ func newRouter() *http.ServeMux {
 }
 
 func main() {
-	mux := newRouter()
+	mux := newRouter(devTokenVerifier)
+	//ersätter := newRouter()
 	
 	//printar i loggen
 
