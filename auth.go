@@ -1,9 +1,13 @@
 package main
 
 import (
+	"log"
 	"net/http"
-	"strings"
 	"os"
+	"strings"
+
+	"github.com/MicahParks/keyfunc/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 /*
@@ -89,4 +93,54 @@ func withCORS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+
+
+/*
+Här skapar vi vår riktiga Auth0-passkontroll som 
+1)hämtar Auth0:s publika nycklar (JWKS)
+2) verifierar signatur (RS256), utgivare (issuer) och målgrupp (audience) på varje JWT.
+*/
+func newAuth0Verifier() TokenVerifier {
+	domain := os.Getenv("AUTH0_DOMAIN")
+	if domain == "" {
+		domain = "dev-d0wex667ljj5t46t.eu.auth0.com"
+	}
+	audience := os.Getenv("AUTH0_AUDIENCE")
+	if audience == "" {
+		audience = "https://api.bokningsportalen.local"
+	}
+
+	jwksURL := "https://" + domain + "/.well-known/jwks.json"
+	jwks, err := keyfunc.NewDefault([]string{jwksURL})
+	if err != nil {
+		log.Fatalf("kunde inte hämta Auth0 JWKS: %v", err)
+	}
+
+	return func(tokenStr string) (AuthUser, bool) {
+		parsed, err := jwt.Parse(
+			tokenStr,
+			jwks.Keyfunc,
+			jwt.WithValidMethods([]string{"RS256"}),
+			jwt.WithAudience(audience),
+			jwt.WithIssuer("https://"+domain+"/"),
+		)
+		if err != nil || !parsed.Valid {
+			return AuthUser{}, false
+		}
+		claims, ok := parsed.Claims.(jwt.MapClaims)
+		if !ok {
+			return AuthUser{}, false
+		}
+		sub, _ := claims["sub"].(string)
+		if sub == "" {
+			return AuthUser{}, false
+		}
+		role, _ := claims["https://bokningsportalen.local/role"].(string)
+		if role == "" {
+			role = "member"
+		}
+		return AuthUser{ID: sub, Role: role}, true
+	}
 }

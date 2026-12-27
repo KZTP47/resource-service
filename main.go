@@ -152,7 +152,8 @@ func newRouter(verify TokenVerifier) *http.ServeMux {
 }
 
 func main() {
-	mux := newRouter(devTokenVerifier)
+	mux := newRouter(newAuth0Verifier())
+	//mux := newRouter(devTokenVerifier)
 	//ersätter := newRouter()
 	
 	//printar i loggen
