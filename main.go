@@ -9,6 +9,7 @@ import (
 
 //ersätter: func newRouter() *http.ServeMux {
 func newRouter(verify TokenVerifier) *http.ServeMux {
+	store := connectMongo()
 	//Vi skapar en ny variabel som heter resources (med :=) och fyller den med en lista ([]Resource) av två påhittade Resource-objekt inom {...}, 
 	//så att vi har tillfällig testdata i minnet innan vi kopplar in MongoDB.
 	resources := []Resource{
@@ -27,6 +28,16 @@ func newRouter(verify TokenVerifier) *http.ServeMux {
 	//som sätter en "JSON"-etikett på svaret w och skickar tillbaka vår lista resources i JSON-format
 	mux.HandleFunc("GET /resources", func(w http.ResponseWriter, r *http.Request) {
 		if !checkAccess(w, r, verify, "") { return }
+		if store != nil {
+			list, err := store.List(r.Context())
+			if err != nil {
+				http.Error(w, "databasfel", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(list)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resources)
 	})
@@ -49,6 +60,17 @@ func newRouter(verify TokenVerifier) *http.ServeMux {
 		}
 		if newRes.Name == "" {
 			http.Error(w, "name krävs", http.StatusBadRequest)
+			return
+		}
+		if store != nil {
+			saved, err := store.Create(r.Context(), newRes)
+			if err != nil {
+				http.Error(w, "databasfel", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			json.NewEncoder(w).Encode(saved)
 			return
 		}
 
@@ -75,6 +97,20 @@ func newRouter(verify TokenVerifier) *http.ServeMux {
 		mux.HandleFunc("GET /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !checkAccess(w, r, verify, "") { return }
 		id := r.PathValue("id")
+		if store != nil {
+			res, found, err := store.Get(r.Context(), id)
+			if err != nil {
+				http.Error(w, "databasfel", http.StatusInternalServerError)
+				return
+			}
+			if !found {
+				http.Error(w, "resurs hittades inte", http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(res)
+			return
+		}
 		for _, res := range resources {
 			if res.ID == id {
 				w.Header().Set("Content-Type", "application/json")
@@ -108,6 +144,20 @@ func newRouter(verify TokenVerifier) *http.ServeMux {
 			http.Error(w, "name krävs", http.StatusBadRequest)
 			return
 		}
+		if store != nil {
+			saved, found, err := store.Update(r.Context(), id, updated)
+			if err != nil {
+				http.Error(w, "databasfel", http.StatusInternalServerError)
+				return
+			}
+			if !found {
+				http.Error(w, "resurs hittades inte", http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(saved)
+			return
+		}
 
 		for i, res := range resources {
 			//det som sker när allt allt är korrekt: då uppdateras resursen så som den ska. Den hittar rätt resurs i listan, byter ut den gamla på plats i, skickar tillbaka den nya och avbryter
@@ -137,6 +187,19 @@ func newRouter(verify TokenVerifier) *http.ServeMux {
 		mux.HandleFunc("DELETE /resources/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !checkAccess(w, r, verify, "admin") { return }
 		id := r.PathValue("id")
+		if store != nil {
+			deleted, err := store.Delete(r.Context(), id)
+			if err != nil {
+				http.Error(w, "databasfel", http.StatusInternalServerError)
+				return
+			}
+			if !deleted {
+				http.Error(w, "resurs hittades inte", http.StatusNotFound)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		for i, res := range resources {
 			if res.ID == id {
 				resources = append(resources[:i], resources[i+1:]...)
