@@ -29,22 +29,70 @@ func connectMongo() *MongoStore {
 		log.Fatalf("kunde inte koppla till MongoDB: %v", err)
 	}
 	store := &MongoStore{coll: client.Database("bokningsportalen").Collection("resources")}
-	store.seedIfEmpty()
+	err = store.addOfficeRooms()
+
+	if err != nil {
+		log.Fatal("Kunde inte förbereda resurserna i MongoDB.")
+	}
 	return store
 }
 
-// här i denna kodsnutt lägger vi in två startresurser första gången databasen är helt tom.
-func (s *MongoStore) seedIfEmpty() {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	count, err := s.coll.CountDocuments(ctx, bson.M{})
-	if err != nil || count > 0 {
-		return
-	}
-	_, _ = s.coll.InsertMany(ctx, []any{
-		Resource{ID: "1", Name: "Mötesrum Norr", Type: "room", Description: "Plats för 6 pers, whiteboard", Active: true},
-		Resource{ID: "2", Name: "3D-skrivare 1", Type: "equipment", Description: "Prusa MK4 i verkstaden", Active: true},
-	})
+// Lägg till kontorets rum en gång per databas.
+func (store *MongoStore) addOfficeRooms() error {
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    // Kontrollera om vi redan har lagt till rummen.
+    migrations := store.coll.Database().Collection("migrations")
+    migration := bson.M{"_id": "office-rooms-v1"}
+
+    completed, err := migrations.CountDocuments(ctx, migration)
+
+    if err != nil {
+        return err
+    }
+
+    if completed > 0 {
+        return nil
+    }
+
+    // Kontrollera om det redan finns resurser i databasen.
+    resourceCount, err := store.coll.CountDocuments(ctx, bson.M{})
+
+    if err != nil {
+        return err
+    }
+
+    insertIfMissing := options.UpdateOne().SetUpsert(true)
+
+    // Vi går igenom vår gemensamma lista från main.go.
+    for _, resource := range initialResources() {
+
+        // I en befintlig samling lämnar vi det gamla rummet
+        // och skrivaren i fred.
+        isOriginalResource := resource.ID == "1" || resource.ID == "2"
+
+        if resourceCount > 0 && isOriginalResource {
+            continue
+        }
+
+        // Vi söker efter resursens unika ID.
+        filter := bson.M{"_id": resource.ID}
+
+        // Vi lägger bara till resursen om den saknas.
+        update := bson.M{"$setOnInsert": resource}
+
+        _, err = store.coll.UpdateOne(ctx, filter, update, insertIfMissing)
+
+        if err != nil {
+            return err
+        }
+    }
+
+    // Markera som klart först när alla rum har behandlats.
+    _, err = migrations.InsertOne(ctx, migration)
+
+    return err
 }
 
 // Här hämtar vi alla resurser ur MongoDB.
