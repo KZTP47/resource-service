@@ -12,13 +12,13 @@ import (
 )
 
 // Här ser vi till att vi håller kopplingen till vår MongoDB-lista ("resources").
-//och är den nil kör vi i minnet istället (t.ex. vid tester).
+// och är den nil kör vi i minnet istället (t.ex. vid tester).
 type MongoStore struct {
 	coll *mongo.Collection
 }
 
 // här ser vi till att vi kopplar upp mot MongoDB om adressen MONGO_URI finns.
-//Annars svarar den nil så appen kör i minnet.
+// Annars svarar den nil så appen kör i minnet.
 func connectMongo() *MongoStore {
 	uri := os.Getenv("MONGO_URI")
 	if uri == "" {
@@ -52,7 +52,9 @@ func (store *MongoStore) addOfficeRooms() error {
 		return err
 	}
 
-	if completed > 0 {
+	migrationIsAlreadyComplete := completed > 0
+
+	if migrationIsAlreadyComplete {
 		return nil
 	}
 
@@ -125,10 +127,34 @@ func (store *MongoStore) addOfficeRooms() error {
 		}
 	}
 
-	// Markera som klart först när alla rum har behandlats.
-	_, err = migrations.InsertOne(ctx, migration)
+	return markMigrationAsComplete(ctx, migrations, migration)
+}
 
-	return err
+func markMigrationAsComplete(
+	databaseContext context.Context,
+	migrations *mongo.Collection,
+	migration bson.M,
+) error {
+
+	completionTime := time.Now()
+
+	completionDetails := bson.M{}
+	completionDetails["completedAt"] = completionTime
+
+	saveOnlyIfNew := bson.M{}
+	saveOnlyIfNew["$setOnInsert"] = completionDetails
+
+	createIfMissing := options.UpdateOne()
+	createIfMissing.SetUpsert(true)
+
+	_, saveError := migrations.UpdateOne(
+		databaseContext,
+		migration,
+		saveOnlyIfNew,
+		createIfMissing,
+	)
+
+	return saveError
 }
 
 // Här hämtar vi alla resurser ur MongoDB.
@@ -164,7 +190,7 @@ func (s *MongoStore) Create(ctx context.Context, res Resource) (Resource, error)
 }
 
 // Denna kod-snutt ändrar en redan existerande/befintlig resurs i MongoDB.
-//den svarar false om ID:t inte fanns.
+// den svarar false om ID:t inte fanns.
 func (s *MongoStore) Update(ctx context.Context, id string, res Resource) (Resource, bool, error) {
 	res.ID = id
 	result, err := s.coll.ReplaceOne(ctx, bson.M{"_id": id}, res)
