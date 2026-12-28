@@ -42,7 +42,12 @@ jobs:
       - name: Kör enhets- och säkerhetstester
         run: go test -v ./...
 
-      # Bara det här steget får adressen till testdatabasen.
+      # Här kollar vi att alla fyra mötesrum finns i MongoDB. (innan vi skapar fler rum)
+      - name: Kontrollera de fyra mötesrummen i MongoDB
+        env:
+          MONGO_URI: "mongodb://127.0.0.1:27017"
+        run: go test -v -tags=integration -run TestMongoDBHasAllFourRooms
+
       # Med -run kör vi om just testet där en administratör skapar ett rum.
       - name: Testa att en administratör kan skapa en resurs i MongoDB
         env:
