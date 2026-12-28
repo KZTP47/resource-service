@@ -9,6 +9,22 @@ on:
 jobs:
   test-and-scan:
     runs-on: ubuntu-latest
+
+    # GitHub startar en tom MongoDB för varje körning och tar bort den när jobbet är klart.
+    services:
+      mongodb:
+        image: mongo:7
+        # Testerna når databasen på port 27017 på GitHubs testmaskin.
+        ports:
+          - "127.0.0.1:27017:27017"
+        # Vänta tills MongoDB svarar på ping innan testerna börjar.
+        # Prova var femte sekund och ge upp efter tio misslyckade försök. (så att vi inte håller på i all evighet)
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Hämta kod
         uses: actions/checkout@v4
@@ -21,8 +37,17 @@ jobs:
       - name: Kompilera
         run: go build ./...
 
+      # Utan MONGO_URI använder tjänsten en lista i minnet.
+      # Note to self; Flaggan -v visar resultatet för varje test.
       - name: Kör enhets- och säkerhetstester
         run: go test -v ./...
+
+      # Bara det här steget får adressen till testdatabasen.
+      # Med -run kör vi om just testet där en administratör skapar ett rum.
+      - name: Testa att en administratör kan skapa en resurs i MongoDB
+        env:
+          MONGO_URI: "mongodb://127.0.0.1:27017"
+        run: go test -v -run TestAdminCanCreateResource
 
       - name: Statisk kodanalys (go vet)
         run: go vet ./...
@@ -30,6 +55,7 @@ jobs:
       - name: Sårbarhetsskanning (govulncheck)
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
+  # Det vi gör här är att vi publicerar bara när kontrollerna har gått igenom efter en push till main.
   build-and-push:
     needs: test-and-scan
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -59,7 +85,7 @@ jobs:
           tags: |
             ghcr.io/kztp47/resource-service:latest
             ghcr.io/kztp47/resource-service:${{ github.sha }}
-            
+
       - name: Containerskanning med Trivy
         uses: aquasecurity/trivy-action@master
         with:
